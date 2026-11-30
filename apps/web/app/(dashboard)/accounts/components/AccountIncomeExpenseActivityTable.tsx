@@ -300,7 +300,10 @@ function entityTypeDisplayForCsv(entityType: string): string {
     return entityType;
 }
 
-function buildBalanceActivityCsv(rows: IncomeExpenseAccountActivityRow[]): string {
+function buildBalanceActivityCsv(
+    rows: IncomeExpenseAccountActivityRow[],
+    displayCurrency: string
+): string {
     const headers = [
         "When (ISO)",
         "Account",
@@ -310,6 +313,7 @@ function buildBalanceActivityCsv(rows: IncomeExpenseAccountActivityRow[]): strin
         "Transaction",
         "Entry amount",
         "Entry currency",
+        `Entry amount (${displayCurrency})`,
         "Previous balance",
         "Balance delta",
         "New balance",
@@ -323,6 +327,10 @@ function buildBalanceActivityCsv(rows: IncomeExpenseAccountActivityRow[]): strin
         const aid = rowAccountId(row);
         const reason =
             typeof row.metadata?.reason === "string" ? row.metadata.reason : "";
+        const entryInDisplay =
+            meta.txAmt !== null
+                ? convertForDisplaySync(meta.txAmt, meta.txCur, displayCurrency)
+                : null;
         lines.push([
             row.createdAt,
             meta.accountLabel,
@@ -332,6 +340,7 @@ function buildBalanceActivityCsv(rows: IncomeExpenseAccountActivityRow[]): strin
             meta.transactionTitle,
             meta.txAmt !== null ? formatAmountCsvPlain(meta.txAmt) : "",
             meta.txCur,
+            entryInDisplay !== null ? formatAmountCsvPlain(entryInDisplay) : "",
             meta.balanceBefore !== null ? formatAmountCsvPlain(meta.balanceBefore) : "",
             meta.balanceDelta !== null ? formatAmountCsvPlain(meta.balanceDelta) : "",
             meta.balanceAfter !== null ? formatAmountCsvPlain(meta.balanceAfter) : "",
@@ -456,7 +465,7 @@ export function AccountIncomeExpenseActivityTable({
 
     const handleDownloadCsv = useCallback(() => {
         if (!filteredRows.length) return;
-        const csv = buildBalanceActivityCsv(filteredRows);
+        const csv = buildBalanceActivityCsv(filteredRows, displayCurrency);
         const blob = new Blob(["\uFEFF", csv], {
             type: "text/csv;charset=utf-8",
         });
@@ -468,7 +477,7 @@ export function AccountIncomeExpenseActivityTable({
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(link.href);
-    }, [filteredRows, hasActiveFilters]);
+    }, [filteredRows, hasActiveFilters, displayCurrency]);
 
     if (isLoading) {
         return (
@@ -672,8 +681,14 @@ export function AccountIncomeExpenseActivityTable({
                             <th className="px-4 py-3 text-left font-semibold text-gray-700">Type</th>
                             <th className="px-4 py-3 text-left font-semibold text-gray-700">Action</th>
                             <th className="px-4 py-3 text-left font-semibold text-gray-700">Transaction</th>
+                            <th
+                                className="px-4 py-3 text-right font-semibold text-gray-700"
+                                title="Amount in the currency it was entered in"
+                            >
+                                Entry (original)
+                            </th>
                             <th className="px-4 py-3 text-right font-semibold text-gray-700">
-                                Entry amount
+                                Entry ({displayCurrency.toUpperCase()})
                             </th>
                             <th className="px-4 py-3 text-right font-semibold text-gray-700">
                                 Previous balance
@@ -688,7 +703,7 @@ export function AccountIncomeExpenseActivityTable({
                         {filteredRows.length === 0 ? (
                             <tr>
                                 <td
-                                    colSpan={9}
+                                    colSpan={10}
                                     className="px-4 py-10 text-center text-sm text-gray-600"
                                 >
                                     No entries match your filters.{" "}
@@ -750,9 +765,25 @@ export function AccountIncomeExpenseActivityTable({
                                             {transactionTitle}
                                         </td>
                                         <td className="whitespace-nowrap px-4 py-3 text-right text-gray-700">
+                                            {txAmt !== null ? (
+                                                <span className="inline-flex items-baseline justify-end gap-1.5">
+                                                    <span>{formatCurrency(txAmt, txCur)}</span>
+                                                    <span className="text-xs font-medium uppercase text-gray-500">
+                                                        {txCur}
+                                                    </span>
+                                                </span>
+                                            ) : (
+                                                "—"
+                                            )}
+                                        </td>
+                                        <td className="whitespace-nowrap px-4 py-3 text-right text-gray-700">
                                             {txAmt !== null
                                                 ? formatCurrency(
-                                                      convertForDisplaySync(txAmt, txCur, displayCurrency),
+                                                      convertForDisplaySync(
+                                                          txAmt,
+                                                          txCur,
+                                                          displayCurrency
+                                                      ),
                                                       displayCurrency
                                                   )
                                                 : "—"}

@@ -678,7 +678,13 @@ export async function getWithheldAmountsByBank(): Promise<Record<string, number>
     }
 }
 
-export async function transferMoney(fromAccountId: number, toAccountId: number, amount: number, notes?: string) {
+export async function transferMoney(
+    fromAccountId: number,
+    toAccountId: number,
+    amount: number,
+    notes?: string,
+    entry?: { entryAmount: number; entryCurrency: string }
+) {
     try {
         const session = await getAuthenticatedSession();
         const userId = getUserIdFromSession(session.user.id);
@@ -691,14 +697,6 @@ export async function transferMoney(fromAccountId: number, toAccountId: number, 
         if (amount <= 0) {
             throw new Error("Transfer amount must be greater than 0");
         }
-
-        // Get user's preferred currency
-        const user = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { currency: true }
-        });
-
-        const userCurrency = user?.currency || 'USD';
 
         // Find existing Self Transfer of Money category
         let transferCategory = await prisma.category.findFirst({
@@ -729,6 +727,16 @@ export async function transferMoney(fromAccountId: number, toAccountId: number, 
 
         // Use transaction to ensure all operations succeed or fail together
         const result = await prisma.$transaction(async (tx) => {
+            const userCurrency = await getLockedLedgerCurrency(tx, userId);
+            const entryCurrency = normalizeSupportedCurrency(
+                entry?.entryCurrency,
+                userCurrency
+            );
+            const entryAmount =
+                entry?.entryAmount != null && Number.isFinite(entry.entryAmount)
+                    ? entry.entryAmount
+                    : amount;
+
             // Verify both accounts belong to the user
             const fromAccount = await tx.account.findFirst({
                 where: {
@@ -801,7 +809,7 @@ export async function transferMoney(fromAccountId: number, toAccountId: number, 
                     },
                     tags: ["Transfer", "Self-Transfer"],
                     location: [],
-                    notes: `Transfer Amount: ${amount} ${userCurrency} | From: ${fromAccount.bankName} (${fromAccount.accountNumber}) | To: ${toAccount.bankName} (${toAccount.accountNumber})${notes ? ` | Notes: ${notes}` : ''}`,
+                    notes: `Transfer Amount: ${entryAmount} ${entryCurrency} (${amount} ${userCurrency} ledger) | From: ${fromAccount.bankName} (${fromAccount.accountNumber}) | To: ${toAccount.bankName} (${toAccount.accountNumber})${notes ? ` | Notes: ${notes}` : ''}`,
                     isRecurring: false
                 }
             });
@@ -820,8 +828,8 @@ export async function transferMoney(fromAccountId: number, toAccountId: number, 
                 balanceDeltaUserCurrency: -amount,
                 userCurrency,
                 transactionTitle: `${transferTitle} (sent)`,
-                transactionAmountOriginal: amount,
-                transactionCurrency: userCurrency,
+                transactionAmountOriginal: entryAmount,
+                transactionCurrency: entryCurrency,
                 reason: "self_transfer_out",
                 extraMetadata: {
                     transferLeg: "out",
@@ -842,8 +850,8 @@ export async function transferMoney(fromAccountId: number, toAccountId: number, 
                 balanceDeltaUserCurrency: amount,
                 userCurrency,
                 transactionTitle: `${transferTitle} (received)`,
-                transactionAmountOriginal: amount,
-                transactionCurrency: userCurrency,
+                transactionAmountOriginal: entryAmount,
+                transactionCurrency: entryCurrency,
                 reason: "self_transfer_in",
                 extraMetadata: {
                     transferLeg: "received",
@@ -878,15 +886,16 @@ export async function transferMoney(fromAccountId: number, toAccountId: number, 
                     nickname: updatedToAccount.nickname || undefined,
                 },
                 transferExpense,
-                transferAmount: amount
+                transferAmount: amount,
+                userCurrency,
             };
         });
 
-        console.info(`Transfer completed successfully: ${amount} ${userCurrency} from account ${fromAccountId} to account ${toAccountId} for user ${userId}`);
+        console.info(`Transfer completed successfully: ${amount} ${result.userCurrency} from account ${fromAccountId} to account ${toAccountId} for user ${userId}`);
 
         return {
             success: true,
-            message: `Successfully transferred ${amount} ${userCurrency} from ${result.fromAccount.bankName} to ${result.toAccount.bankName}`,
+            message: `Successfully transferred ${amount} ${result.userCurrency} from ${result.fromAccount.bankName} to ${result.toAccount.bankName}`,
             data: {
                 fromAccount: result.fromAccount as AccountInterface,
                 toAccount: result.toAccount as AccountInterface,

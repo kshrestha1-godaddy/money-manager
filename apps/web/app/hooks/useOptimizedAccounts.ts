@@ -315,8 +315,18 @@ export function useOptimizedAccounts(): UseOptimizedAccountsReturn {
     });
 
     const transferMutation = useMutation({
-        mutationFn: ({ fromAccountId, toAccountId, amount, notes }: TransferData) =>
-            transferMoney(fromAccountId, toAccountId, amount, notes),
+        mutationFn: ({
+            fromAccountId,
+            toAccountId,
+            amount,
+            notes,
+            entryAmount,
+            entryCurrency,
+        }: TransferData) =>
+            transferMoney(fromAccountId, toAccountId, amount, notes, {
+                entryAmount,
+                entryCurrency,
+            }),
         onSuccess: (result) => {
             // Optimistically update the cache with new account balances
             queryClient.setQueryData(QUERY_KEYS.accounts, (oldAccounts: AccountInterface[] = []) => {
