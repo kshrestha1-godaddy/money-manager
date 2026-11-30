@@ -1,11 +1,13 @@
 "use client";
 
+import type { FinancialMonthLockControls } from "../../../hooks/useFinancialMonthLocks";
 import { FinancialList } from "../../../components/shared/FinancialList";
 import { Expense } from "../../../types/financial";
 
 interface ExpenseListProps {
     expenses: Expense[];
     currency?: string;
+    monthLock?: FinancialMonthLockControls;
     onEdit?: (expense: Expense) => void;
     onView?: (expense: Expense) => void;
     onDelete?: (appLockPassword: string, expense: Expense) => void;
@@ -16,12 +18,12 @@ interface ExpenseListProps {
     showBulkActions?: boolean;
     onBulkDelete?: (appLockPassword: string, ids: number[]) => void;
     onClearSelection?: () => void;
-    onRefresh?: () => void | Promise<void>;
 }
 
 export function ExpenseList({ 
     expenses, 
-    currency, 
+    currency,
+    monthLock,
     onEdit, 
     onView,
     onDelete,
@@ -31,8 +33,7 @@ export function ExpenseList({
     onSelectAll,
     showBulkActions = false,
     onBulkDelete,
-    onClearSelection,
-    onRefresh
+    onClearSelection
 }: ExpenseListProps) {
     const handleEdit = onEdit ? (transaction: any) => onEdit(transaction as Expense) : undefined;
     const handleView = onView ? (transaction: any) => onView(transaction as Expense) : undefined;
@@ -46,6 +47,7 @@ export function ExpenseList({
             transactions={expenses as any}
             transactionType="EXPENSE"
             currency={currency ?? ""}
+            monthLock={monthLock}
             onEdit={handleEdit}
             onView={handleView}
             onDelete={handleDelete}
@@ -56,7 +58,6 @@ export function ExpenseList({
             showBulkActions={showBulkActions}
             onBulkDelete={onBulkDelete}
             onClearSelection={onClearSelection}
-            onRefresh={onRefresh}
         />
     );
 }

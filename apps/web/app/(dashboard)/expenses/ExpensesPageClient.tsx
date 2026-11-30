@@ -23,6 +23,7 @@ import { createTransactionBookmark, deleteTransactionBookmarkByTransaction } fro
 import { Expense } from '../../types/financial';
 import { useCurrency } from '../../providers/CurrencyProvider';
 import { getTransactionPeriodTotals } from "../../utils/transaction-period-totals";
+import { useFinancialMonthLocks } from "../../hooks/useFinancialMonthLocks";
 import { createTransactionDayFormatter, getVisibleSelection } from "../../utils/transaction-calendar";
 import { useTimezone } from '../../providers/TimezoneProvider';
 import { DisappearingNotification, NotificationData } from '../../components/DisappearingNotification';
@@ -66,6 +67,8 @@ export default function ExpensesPageClient() {
   const [monthOverride, setMonthOverride] = useState<{ month: number; year: number } | null>(null);
   const selectedMonth = monthOverride?.month ?? currentMonth;
   const selectedYear = monthOverride?.year ?? currentYear;
+  const selectedMonthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}`;
+  const monthLock = useFinancialMonthLocks("EXPENSE", selectedMonthKey, getTransactionDay);
   const [isMonthFilterActive, setIsMonthFilterActive] = useState<boolean>(true);
   const [expenseTab, setExpenseTab] = useState<number | null>(null);
 
@@ -189,9 +192,8 @@ export default function ExpensesPageClient() {
 
   const filteredExpenses = useMemo(() => {
     if (hasActiveFilters || !isMonthFilterActive) return expenses;
-    const month = `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}`;
-    return expenses.filter((transaction) => getTransactionDay(transaction.date).startsWith(month));
-  }, [expenses, hasActiveFilters, isMonthFilterActive, selectedMonth, selectedYear, getTransactionDay]);
+    return expenses.filter((transaction) => getTransactionDay(transaction.date).startsWith(selectedMonthKey));
+  }, [expenses, hasActiveFilters, isMonthFilterActive, selectedMonthKey, getTransactionDay]);
   const tabCategories = categories.filter((category) => category.showAsTransactionTab);
   const activeExpenseTab = tabCategories.some(({ id }) => id === expenseTab) ? expenseTab : null;
   const tableExpenses = useMemo(
@@ -395,15 +397,16 @@ export default function ExpensesPageClient() {
         onShowBookmarkedOnlyChange={setShowBookmarkedOnly}
       />
 
-      {hasActiveFilters ? (
-        <p className="text-sm text-gray-600">Showing matches across all months.</p>
-      ) : (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-          <MonthNavigation
-            selectedMonth={selectedMonth}
-            selectedYear={selectedYear}
-            onMonthChange={handleMonthChange}
-          />
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+        <MonthNavigation
+          selectedMonth={selectedMonth}
+          selectedYear={selectedYear}
+          onMonthChange={handleMonthChange}
+          monthLock={monthLock}
+        />
+        {hasActiveFilters ? (
+          <p className="text-sm text-gray-600">Showing matches across all months.</p>
+        ) : (
           <button
             type="button"
             onClick={() => setIsMonthFilterActive(!isMonthFilterActive)}
@@ -411,8 +414,8 @@ export default function ExpensesPageClient() {
           >
             {isMonthFilterActive ? "Show All Expenses" : "Show Selected Month"}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div role="group" aria-label="Expense table category" className="flex flex-wrap gap-2 border-b">
         {[
@@ -438,23 +441,30 @@ export default function ExpensesPageClient() {
       <Suspense fallback={<div>Loading expenses...</div>}>
         <ExpenseList
           expenses={tableExpenses}
+          monthLock={monthLock}
           currency={displayCurrency}
           onEdit={openEditModal}
           onView={openViewModal}
           onDelete={(appLockPassword, item) => void handleDeleteItem(appLockPassword, item.id)}
           onBookmark={handleBookmarkToggle}
-          onRefresh={invalidateQueries}
           selectedExpenses={visibleSelection}
           onExpenseSelect={handleItemSelect}
-          onSelectAll={(selected) => handleSelectAll(selected, tableExpenses)}
+          onSelectAll={(selected) => handleSelectAll(selected, tableExpenses.filter((item) => !monthLock.isTransactionLocked(item.date)))}
           showBulkActions={true}
           onBulkDelete={isBulkDeleting ? undefined : (appLockPassword, ids) => void handleBulkDelete(appLockPassword, ids)}
           onClearSelection={() => handleSelectAll(false)}
         />
       </Suspense>
 
-      <AddExpenseModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onAdd={handleAddItem} categories={categoriesWithFrequency} accounts={accounts} expenses={allExpenses} />
-      <EditExpenseModal isOpen={isEditModalOpen} onClose={() => { setIsEditModalOpen(false); setItemToEdit(null); }} onEdit={handleEditItem} categories={categoriesWithFrequency} accounts={accounts} expense={itemToEdit} />
+      <AddExpenseModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onAdd={async (item) => {
+        monthLock.assertEditable(item.date);
+        return handleAddItem(item);
+      }} categories={categoriesWithFrequency} accounts={accounts} expenses={allExpenses} />
+      <EditExpenseModal isOpen={isEditModalOpen} onClose={() => { setIsEditModalOpen(false); setItemToEdit(null); }} onEdit={async (id, item) => {
+        if (itemToEdit) monthLock.assertEditable(itemToEdit.date);
+        if (item.date) monthLock.assertEditable(item.date);
+        return handleEditItem(id, item);
+      }} categories={categoriesWithFrequency} accounts={accounts} expense={itemToEdit} />
       <ViewExpenseModal isOpen={isViewModalOpen} onClose={() => { setIsViewModalOpen(false); setItemToView(null); }} onEdit={openEditModal} expense={itemToView} />
       <AddCategoryModal
         maxWidthClassName={EXPENSES_MODAL_MAX_WIDTH}

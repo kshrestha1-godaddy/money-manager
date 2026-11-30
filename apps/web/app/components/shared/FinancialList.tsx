@@ -2,7 +2,7 @@
 
 import { useResizableColumnWidths } from "../../hooks/usePersistentColumnWidths";
 import { useState, useMemo, useCallback, useEffect } from "react";
-import { Bookmark, Download, RefreshCw } from "lucide-react";
+import { Bookmark, Download } from "lucide-react";
 import { convertTransactionForDisplaySync } from "../../utils/currencyDisplay";
 import { formatCurrency } from "../../utils/currency";
 import {
@@ -13,6 +13,7 @@ import { splitLocationFieldForExport } from "../../utils/csvExportUtils";
 import { useTimezone } from "../../providers/TimezoneProvider";
 import { createTransactionDayFormatter } from "../../utils/transaction-calendar";
 import { TransactionType } from "../../utils/formUtils";
+import type { FinancialMonthLockControls } from "../../hooks/useFinancialMonthLocks";
 import { PasswordGatedButton } from "@repo/applock";
 import { Pagination } from "./Pagination";
 import { CompactPagination } from "./CompactPagination";
@@ -51,6 +52,7 @@ interface FinancialListProps {
     transactions: FinancialTransaction[];
     transactionType: TransactionType;
     currency: string;
+    monthLock?: FinancialMonthLockControls;
     onEdit?: (transaction: FinancialTransaction) => void;
     onView?: (transaction: FinancialTransaction) => void;
     onDelete?: (appLockPassword: string, transaction: FinancialTransaction) => void;
@@ -61,7 +63,6 @@ interface FinancialListProps {
     showBulkActions?: boolean;
     onBulkDelete?: (appLockPassword: string, ids: number[]) => void;
     onClearSelection?: () => void;
-    onRefresh?: () => void | Promise<void>;
 }
 
 const defaultColumnWidths = {
@@ -182,7 +183,8 @@ function buildCsvFromTransactions(
 export function FinancialList({ 
     transactions, 
     transactionType,
-    currency: currencyProp, 
+    currency: currencyProp,
+    monthLock,
     onEdit, 
     onView,
     onDelete, 
@@ -192,8 +194,7 @@ export function FinancialList({
     onSelectAll,
     showBulkActions = false,
     onBulkDelete,
-    onClearSelection,
-    onRefresh
+    onClearSelection
 }: FinancialListProps) {
     const { timezone } = useTimezone();
     const currency = useResolvedDisplayCurrency(currencyProp);
@@ -206,7 +207,6 @@ export function FinancialList({
     const [sortField, setSortField] = useState<SortField>('date');
     const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
     const [currentPage, setCurrentPage] = useState(1);
-    const [isRefreshing, setIsRefreshing] = useState(false);
     const ITEMS_PER_PAGE = 25;
     
     const { columnWidths, handleMouseDown } = useResizableColumnWidths(
@@ -329,16 +329,6 @@ export function FinancialList({
         URL.revokeObjectURL(link.href);
     }, [sortedTransactions, selectedCurrency, transactionType, getTransactionDay]);
 
-    const handleRefresh = useCallback(async () => {
-        if (!onRefresh || isRefreshing) return;
-        try {
-            setIsRefreshing(true);
-            await Promise.resolve(onRefresh());
-        } finally {
-            setIsRefreshing(false);
-        }
-    }, [onRefresh, isRefreshing]);
-
     // Paginated transactions
     const paginatedTransactions = useMemo(() => {
         const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -351,8 +341,11 @@ export function FinancialList({
         setCurrentPage(1);
     }, [sortField, sortDirection, transactions.length]);
 
-    const isAllSelected = selectedTransactions.size === transactions.length && transactions.length > 0;
-    const isPartiallySelected = selectedTransactions.size > 0 && selectedTransactions.size < transactions.length;
+    const editableTransactions = transactions.filter((transaction) => !monthLock?.isTransactionLocked(transaction.date));
+    const editableSelectedCount = editableTransactions.filter(({ id }) => selectedTransactions.has(id)).length;
+    const isAllSelected = editableSelectedCount === editableTransactions.length && editableSelectedCount > 0;
+    const isPartiallySelected = editableSelectedCount > 0 && !isAllSelected;
+    const includesLockedSelection = editableSelectedCount !== selectedTransactions.size;
 
     const handleSelectAll = () => {
         if (onSelectAll) {
@@ -398,7 +391,7 @@ export function FinancialList({
                                 </span>
                                 {onBulkDelete && (
                                     <PasswordGatedButton
-                                        disabled={!onBulkDelete}
+                                        disabled={includesLockedSelection}
                                         className="px-3 py-1.5 bg-red-600 text-white rounded-md text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
                                         prompt={{
                                             title: `Delete selected ${deleteNounPlural}`,
@@ -422,21 +415,6 @@ export function FinancialList({
                             </div>
                         )}
                         <div className="flex flex-wrap items-center gap-3">
-                            {onRefresh && (
-                                <button
-                                    type="button"
-                                    onClick={handleRefresh}
-                                    disabled={isRefreshing}
-                                    aria-busy={isRefreshing}
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:pointer-events-none disabled:opacity-50"
-                                >
-                                    <RefreshCw
-                                        className={`h-4 w-4 shrink-0 ${isRefreshing ? "animate-spin" : ""}`}
-                                        aria-hidden
-                                    />
-                                    Refresh
-                                </button>
-                            )}
                             <button
                                 style={{ display: "none" }}
                                 type="button"
@@ -470,6 +448,7 @@ export function FinancialList({
                                     <input
                                         type="checkbox"
                                         checked={isAllSelected}
+                                        disabled={editableTransactions.length === 0}
                                         ref={(el) => {
                                             if (el) el.indeterminate = isPartiallySelected;
                                         }}
@@ -597,6 +576,7 @@ export function FinancialList({
                                 transactionType={transactionType}
                                 currency={selectedCurrency}
                                 onEdit={onEdit}
+                                locked={monthLock?.isTransactionLocked(transaction.date)}
                                 onView={onView}
                                 onDelete={onDelete}
                                 onBookmark={onBookmark}
@@ -675,6 +655,7 @@ function FinancialRow({
     onDelete,
     onBookmark,
     isSelected = false,
+    locked = false,
     onSelect,
     showCheckbox = false,
     amountColorClass,
@@ -691,6 +672,7 @@ function FinancialRow({
     onDelete?: (appLockPassword: string, transaction: FinancialTransaction) => void;
     onBookmark?: (transaction: FinancialTransaction) => void;
     isSelected?: boolean;
+    locked?: boolean;
     onSelect?: (transactionId: number, selected: boolean) => void;
     deleteNoun?: string;
     showCheckbox?: boolean;
@@ -749,6 +731,7 @@ function FinancialRow({
                     <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={locked}
                         onChange={handleSelect}
                         className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mx-auto"
                     />
@@ -856,14 +839,17 @@ function FinancialRow({
                             View
                         </button>
                     )}
-                    <button 
-                        type="button"
-                        onClick={handleEdit}
-                        className="inline-flex shrink-0 items-center px-2 py-1 rounded-md text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 transition-colors"
-                    >
-                        Edit
-                    </button>
-                    {onDelete && (
+                    {locked && <span className="self-center text-xs text-gray-500">Locked</span>}
+                    {!locked && onEdit && (
+                        <button
+                            type="button"
+                            onClick={handleEdit}
+                            className="inline-flex shrink-0 items-center px-2 py-1 rounded-md text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-800 transition-colors"
+                        >
+                            Edit
+                        </button>
+                    )}
+                    {!locked && onDelete && (
                         <PasswordGatedButton
                             className="inline-flex shrink-0 items-center px-2 py-1 rounded-md text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 hover:text-red-800 transition-colors"
                             prompt={{

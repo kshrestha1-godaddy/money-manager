@@ -11,6 +11,7 @@ import { parseCategoriesCSV, type ParsedCategoryData } from "../../../utils/csvI
 import { convertForDisplayWithDbRates } from "../../../utils/currencyDisplayServer";
 import { autoBookmarkHighValueTransaction, handleBookmarkOnAmountChange } from "../../../utils/autoBookmarkUtils";
 import { logAccountBalanceFromTransaction } from "../../../utils/accountActivityLog";
+import { financialWriteErrorMessage } from "../../../utils/financial-write-errors";
 import { requireAppLockPassword } from "../../../lib/security/require-app-lock-password";
 import {
     ActivityAction,
@@ -287,7 +288,7 @@ export async function createIncome(
 
     } catch (error) {
         console.error(`Failed to create income: ${data.title}`, error);
-        throw new Error("Failed to create income");
+        throw new Error(financialWriteErrorMessage(error, "Failed to create income"));
     }
 }
 
@@ -603,7 +604,7 @@ export async function updateIncome(id: number, data: Partial<Omit<Income, 'id' |
         return getDisplayIncome(result);
     } catch (error) {
         console.error(`Failed to update income ${id}:`, error);
-        throw new Error("Failed to update income");
+        throw new Error(financialWriteErrorMessage(error, "Failed to update income"));
     }
 }
 
@@ -621,6 +622,8 @@ export async function deleteIncome(id: number, appLockPassword: string) {
         }
 
         await prisma.$transaction(async (tx) => {
+            const userCurrency = await getLockedLedgerCurrency(tx, userId);
+
             // Delete any associated transaction images from database
             await tx.transactionImage.deleteMany({
                 where: {
@@ -640,7 +643,6 @@ export async function deleteIncome(id: number, appLockPassword: string) {
                 Number(existingIncome.appliedExchangeRate) === 0;
 
             if (existingIncome.accountId && !isZeroImpactMarker) {
-                const userCurrency = await getLockedLedgerCurrency(tx, userId);
                 const incomeAmount = parseFloat(existingIncome.amount.toString());
                 const convertedAmount = existingIncome.accountAmount !== null
                     ? parseFloat(existingIncome.accountAmount.toString())
@@ -687,7 +689,7 @@ export async function deleteIncome(id: number, appLockPassword: string) {
         return { success: true };
     } catch (error) {
         console.error(`Failed to delete income ${id}:`, error);
-        throw new Error("Failed to delete income");
+        throw new Error(financialWriteErrorMessage(error, "Failed to delete income"));
     }
 }
 

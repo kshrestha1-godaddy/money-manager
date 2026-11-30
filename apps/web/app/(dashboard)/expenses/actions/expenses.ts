@@ -44,6 +44,7 @@ import { convertForDisplayWithDbRates } from "../../../utils/currencyDisplayServ
 import { autoBookmarkHighValueTransaction, handleBookmarkOnAmountChange } from "../../../utils/autoBookmarkUtils";
 import { logAccountBalanceFromTransaction } from "../../../utils/accountActivityLog";
 import { assertOwnedAccount } from "../../../utils/ledgerCurrency";
+import { financialWriteErrorMessage } from "../../../utils/financial-write-errors";
 import { requireAppLockPassword } from "../../../lib/security/require-app-lock-password";
 import {
     ActivityAction,
@@ -196,7 +197,7 @@ export async function createExpense(data: Omit<Expense, 'id' | 'createdAt' | 'up
         } as Expense;
     } catch (error) {
         console.error(`Failed to create expense: ${data.title}`, error);
-        throw new Error("Failed to create expense");
+        throw new Error(financialWriteErrorMessage(error, "Failed to create expense"));
     }
 }
 
@@ -560,7 +561,7 @@ export async function updateExpense(id: number, data: Partial<Omit<Expense, 'id'
         } as Expense;
     } catch (error) {
         console.error(`Failed to update expense ${id}:`, error);
-        throw new Error("Failed to update expense");
+        throw new Error(financialWriteErrorMessage(error, "Failed to update expense"));
     }
 }
 
@@ -581,6 +582,8 @@ export async function deleteExpense(id: number, appLockPassword: string) {
             if (!existingExpense) {
                 throw new Error("Expense not found or unauthorized");
             }
+
+            const userCurrency = await getLockedLedgerCurrency(tx, userId);
 
             // Delete any associated transaction images from database
             await tx.transactionImage.deleteMany({
@@ -606,7 +609,6 @@ export async function deleteExpense(id: number, appLockPassword: string) {
                 Number(existingExpense.appliedExchangeRate) === 0;
 
             if (existingExpense.accountId && !isTransferMarker) {
-                const userCurrency = await getLockedLedgerCurrency(tx, userId);
                 const expenseAmount = parseFloat(existingExpense.amount.toString());
                 const convertedAmount = existingExpense.accountAmount !== null
                     ? parseFloat(existingExpense.accountAmount.toString())
@@ -659,7 +661,7 @@ export async function deleteExpense(id: number, appLockPassword: string) {
         return { success: true };
     } catch (error) {
         console.error(`Failed to delete expense ${id}:`, error);
-        throw new Error("Failed to delete expense");
+        throw new Error(financialWriteErrorMessage(error, "Failed to delete expense"));
     }
 }
 
@@ -1090,17 +1092,17 @@ export async function bulkImportExpenses(csvText: string, defaultAccountId?: num
                             }
                         }
 
-                        result.importedCount++;
                     }
                 }, {
                     timeout: 30000, // 30 second timeout per batch
                 });
+                result.importedCount += batch.length;
             } catch (error) {
                 // If a batch fails, add errors for all rows in that batch
                 batch.forEach(validatedRow => {
                     result.errors.push({
                         row: validatedRow.rowIndex,
-                        error: error instanceof Error ? error.message : 'Unknown error during batch import',
+                        error: financialWriteErrorMessage(error, error instanceof Error ? error.message : "Unknown error during batch import"),
                         data: validatedRow.originalRow
                     });
                 });
@@ -1240,7 +1242,7 @@ export async function bulkDeleteExpenses(expenseIds: number[], appLockPassword: 
             deletedCount: existingExpenses.length 
         };
     } catch (error) {
-        throw new Error("Failed to delete expenses");
+        throw new Error(financialWriteErrorMessage(error, "Failed to delete expenses"));
     }
 }
 
@@ -1408,7 +1410,7 @@ export async function importCorrectedRow(
     } catch (error) {
         return { 
             success: false, 
-            error: error instanceof Error ? error.message : 'Unknown error' 
+            error: financialWriteErrorMessage(error, error instanceof Error ? error.message : 'Unknown error')
         };
     }
 }

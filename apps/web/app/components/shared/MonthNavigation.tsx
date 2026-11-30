@@ -1,18 +1,24 @@
 "use client";
 
 import React from 'react';
+import { PasswordGatedButton } from '@repo/applock';
+import type { FinancialMonthLockControls } from '../../hooks/useFinancialMonthLocks';
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
+
+const textButtonClass = "px-3 py-1 text-xs font-medium rounded-md transition-colors disabled:opacity-50";
 
 interface MonthNavigationProps {
   selectedMonth: number;
   selectedYear: number;
   onMonthChange: (month: number, year: number) => void;
+  monthLock?: FinancialMonthLockControls;
 }
 
 export function MonthNavigation({
   selectedMonth,
   selectedYear,
-  onMonthChange
+  onMonthChange,
+  monthLock,
 }: MonthNavigationProps) {
   
   const monthNames = [
@@ -113,7 +119,7 @@ export function MonthNavigation({
       {!isCurrentMonth && (
         <button
           onClick={goToCurrentMonth}
-          className="px-3 py-1 text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors"
+          className={`${textButtonClass} text-blue-600 hover:text-blue-800 hover:bg-blue-50`}
           title="Go to current month"
         >
           Current
@@ -126,6 +132,32 @@ export function MonthNavigation({
           Current
         </div>
       )}
+      {monthLock?.available && (monthLock.locked ? (
+        <PasswordGatedButton
+          className={`${textButtonClass} text-red-600 hover:text-red-800 hover:bg-red-50`}
+          disabled={monthLock.pending}
+          showLockIcon={false}
+          prompt={{
+            title: `Unlock ${monthNames[selectedMonth]} ${selectedYear}`,
+            description: "Enter your lock-screen password to allow changes for this month.",
+            confirmLabel: "Unlock month",
+            force: true,
+          }}
+          onConfirm={(password) => monthLock.setLocked(false, password)}
+        >
+          Unlock month
+        </PasswordGatedButton>
+      ) : (
+        <button
+          type="button"
+          className={`${textButtonClass} text-blue-600 hover:text-blue-800 hover:bg-blue-50`}
+          disabled={monthLock.pending}
+          onClick={() => void monthLock.setLocked(true)}
+        >
+          Lock month
+        </button>
+      ))}
+      {monthLock?.error && <span role="alert" className="text-xs text-red-700">{monthLock.error}</span>}
     </div>
   );
 }
