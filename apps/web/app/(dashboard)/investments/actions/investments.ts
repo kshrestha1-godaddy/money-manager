@@ -67,8 +67,15 @@ export async function assertAccountHasFreeBalanceForWithheld(
     const balance = decimalToNumber(account.balance, "account balance");
     const free = balance - withheldTotal;
     if (requiredAmount > free) {
+        const fmt = (n: number) =>
+            (Math.round(n * 100) / 100).toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+            });
         throw new Error(
-            `Insufficient free balance in ${account.bankName}. Available: ${free}, required: ${requiredAmount}`
+            `Insufficient free balance in ${account.bankName} to withhold this contribution. ` +
+                `Available: ${fmt(free)}, required: ${fmt(requiredAmount)}. ` +
+                `Update the account balance (or reduce other withheld investments) and try again.`
         );
     }
     return { bankName: account.bankName, free };

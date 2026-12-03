@@ -447,10 +447,13 @@ export default function ScheduledPaymentsPageClient() {
       setNotification(success);
       await refreshPayments();
     } catch (error) {
+      const message = error instanceof Error ? error.message : "Try again.";
+      const isInsufficientFreeBalance = /insufficient free balance/i.test(message);
       setNotification({
-        title: "Payment update failed",
-        message: error instanceof Error ? error.message : "Try again.",
+        title: isInsufficientFreeBalance ? "Not enough free balance" : "Payment update failed",
+        message,
         type: "error",
+        duration: isInsufficientFreeBalance ? 8000 : 5000,
       });
     } finally {
       busyPaymentsRef.current.delete(id);
@@ -459,13 +462,22 @@ export default function ScheduledPaymentsPageClient() {
   }
 
   function handleAccept(id: number) {
+    const item = items.find((payment) => payment.id === id);
     return runPaymentAction(id, async () => {
       await acceptScheduledPayment(id);
       triggerBalanceRefresh();
       void queryClient.invalidateQueries({ queryKey: ["expenses"] });
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["account-balance-activity"] });
-    }, { title: "Accepted", message: "Payment recorded as an expense.", type: "success" });
+      void queryClient.invalidateQueries({ queryKey: ["investments"] });
+      void queryClient.invalidateQueries({ queryKey: ["withheld-amounts"] });
+    }, {
+      title: "Accepted",
+      message: item?.investmentId
+        ? "Contribution recorded and withheld on the linked investment."
+        : "Payment recorded as an expense.",
+      type: "success",
+    });
   }
 
   function handleCancelPayment(appLockPassword: string, id: number) {

@@ -15,7 +15,6 @@ import {
   accountDisplay,
   formatScheduledPaymentWhenDate,
   getAcceptedRecurringHistoryFromItems,
-  investmentContributionLabel,
   isScheduledUnresolved,
   parseDatetimeLocalInTimezone,
   postponeFromOriginalScheduledDate,
@@ -223,11 +222,6 @@ export function ScheduledPaymentViewModal({
             <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
               {recurringDisplay(item)}
             </span>
-            {investmentContributionLabel(item) ? (
-              <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-800">
-                {investmentContributionLabel(item)}
-              </span>
-            ) : null}
           </div>
 
           <div className="rounded-lg bg-gray-50 p-4 space-y-2">

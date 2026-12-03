@@ -119,13 +119,6 @@ export function isInvestmentContribution(item: ScheduledPaymentItem): boolean {
   return item.investmentId != null;
 }
 
-export function investmentContributionLabel(item: ScheduledPaymentItem): string | null {
-  if (!isInvestmentContribution(item)) return null;
-  return item.investment?.name
-    ? `Investment: ${item.investment.name}`
-    : "Investment contribution";
-}
-
 /** Still upcoming or awaiting confirmation (not accepted/rejected). */
 export function isScheduledUnresolved(item: ScheduledPaymentItem): boolean {
   return item.resolution === null;

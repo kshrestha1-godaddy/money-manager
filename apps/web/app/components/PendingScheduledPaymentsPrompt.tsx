@@ -20,6 +20,10 @@ import { formatCurrency } from "../utils/currency";
 import { useDisplayCurrency } from "../hooks/useDisplayCurrency";
 import { useTimezone } from "../providers/TimezoneProvider";
 import { convertForDisplaySync } from "../utils/currencyDisplay";
+import {
+  DisappearingNotification,
+  type NotificationData,
+} from "./DisappearingNotification";
 import Link from "next/link";
 
 const DISMISSED_IDS_KEY = "scheduledPaymentPromptDismissedIds";
@@ -51,6 +55,7 @@ export function PendingScheduledPaymentsPrompt() {
   const [acting, setActing] = useState(false);
   const [customPostpone, setCustomPostpone] = useState("");
   const [acceptedHistory, setAcceptedHistory] = useState<ScheduledPaymentItem[]>([]);
+  const [notification, setNotification] = useState<NotificationData | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -110,7 +115,12 @@ export function PendingScheduledPaymentsPrompt() {
       setQueue((q) => q.slice(1));
     } catch (e) {
       console.error(e);
-      alert(e instanceof Error ? e.message : "Could not postpone");
+      setNotification({
+        title: "Could not postpone",
+        message: e instanceof Error ? e.message : "Try again.",
+        type: "error",
+        duration: 6000,
+      });
     } finally {
       setActing(false);
     }
@@ -120,7 +130,11 @@ export function PendingScheduledPaymentsPrompt() {
     if (!customPostpone.trim()) return;
     const parsed = parseDatetimeLocalInTimezone(customPostpone, userTimezone);
     if (!parsed || Number.isNaN(parsed.getTime())) {
-      alert("Invalid date and time");
+      setNotification({
+        title: "Invalid date and time",
+        message: "Choose a valid postpone date and time.",
+        type: "error",
+      });
       return;
     }
     void handlePostpone(parsed);
@@ -132,9 +146,23 @@ export function PendingScheduledPaymentsPrompt() {
     try {
       await acceptScheduledPayment(current.id);
       setQueue((q) => q.slice(1));
+      setNotification({
+        title: "Accepted",
+        message: current.investmentId
+          ? "Contribution recorded and withheld on the linked investment."
+          : "Payment recorded as an expense.",
+        type: "success",
+      });
     } catch (e) {
       console.error(e);
-      alert(e instanceof Error ? e.message : "Could not accept");
+      const message = e instanceof Error ? e.message : "Could not accept";
+      const isInsufficientFreeBalance = /insufficient free balance/i.test(message);
+      setNotification({
+        title: isInsufficientFreeBalance ? "Not enough free balance" : "Could not accept",
+        message,
+        type: "error",
+        duration: isInsufficientFreeBalance ? 8000 : 5000,
+      });
     } finally {
       setActing(false);
     }
@@ -148,7 +176,11 @@ export function PendingScheduledPaymentsPrompt() {
       setQueue((q) => q.slice(1));
     } catch (e) {
       console.error(e);
-      alert(e instanceof Error ? e.message : "Could not reject");
+      setNotification({
+        title: "Could not reject",
+        message: e instanceof Error ? e.message : "Try again.",
+        type: "error",
+      });
     } finally {
       setActing(false);
     }
@@ -160,18 +192,22 @@ export function PendingScheduledPaymentsPrompt() {
     setQueue((q) => q.filter((item) => item.id !== current.id));
   }
 
-  if (loading || !current) return null;
+  if (loading || (!current && !notification)) return null;
 
-  const displayAmount = convertForDisplaySync(
-    current.amount,
-    current.currency,
-    userCurrency
-  );
+  const displayAmount = current
+    ? convertForDisplaySync(current.amount, current.currency, userCurrency)
+    : 0;
 
-  const scheduledAtDate = new Date(current.scheduledAt);
+  const scheduledAtDate = current ? new Date(current.scheduledAt) : new Date();
   const minDatetimeLocal = toDatetimeLocalValue(new Date(Date.now() + 60_000), userTimezone);
 
   return (
+    <>
+      <DisappearingNotification
+        notification={notification}
+        onHide={() => setNotification(null)}
+      />
+      {current ? (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
       <div
         className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-gray-200"
@@ -325,5 +361,7 @@ export function PendingScheduledPaymentsPrompt() {
         </div>
       </div>
     </div>
+      ) : null}
+    </>
   );
 }

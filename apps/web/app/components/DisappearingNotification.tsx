@@ -158,7 +158,7 @@ export function DisappearingNotification({ notification, onHide }: DisappearingN
   if (!isVisible || !notification) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-50">
+    <div className="fixed top-4 right-4 z-[100]">
       <div
         className={`transform transition-all duration-300 ease-in-out ${
           isAnimating 

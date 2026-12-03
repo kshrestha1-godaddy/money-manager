@@ -18,6 +18,7 @@ import { ScheduledPaymentItem } from "../../../types/scheduled-payment";
 import { AccountInterface } from "../../../types/accounts";
 import { requireAppLockPassword } from "../../../lib/security/require-app-lock-password";
 import { convertForDisplayWithDbRates } from "../../../utils/currencyDisplayServer";
+import { financialWriteErrorMessage } from "../../../utils/financial-write-errors";
 import { getLockedLedgerCurrency } from "../../../utils/ledgerCurrency";
 import { applyContributionToInvestmentInTransaction } from "../../investments/actions/investments";
 
@@ -551,6 +552,7 @@ export async function acceptScheduledPayment(
   const userId = getUserIdFromSession(session.user.id);
   const allowEarly = options?.allowEarly === true;
 
+  try {
   const expense = await prisma.$transaction(async (tx) => {
     const where = { id, userId };
     let sp = await tx.scheduledPayment.findFirst({ where, include: { category: true } });
@@ -667,6 +669,16 @@ export async function acceptScheduledPayment(
   revalidatePath("/calendar");
   if (expense.isInvestmentContribution) {
     revalidatePath("/investments");
+  }
+  } catch (error) {
+    console.error("Failed to accept scheduled payment:", error);
+    // Plain Error so production clients get the real message (e.g. insufficient free balance).
+    throw new Error(
+      financialWriteErrorMessage(
+        error,
+        error instanceof Error ? error.message : "Could not accept scheduled payment"
+      )
+    );
   }
 }
 
