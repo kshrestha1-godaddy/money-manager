@@ -229,12 +229,18 @@ export function PendingScheduledPaymentsPrompt() {
         <div className="rounded-lg bg-gray-50 p-4 mb-4 space-y-2 text-sm">
           <p>
             <span className="text-gray-500">Title:</span>{" "}
-            <span className="font-medium text-gray-900">{current.title}</span>
+            <span
+              className={`font-medium ${
+                current.investmentId ? "text-sky-700" : "text-gray-900"
+              }`}
+            >
+              {current.title}
+            </span>
           </p>
           {current.investment?.name ? (
             <p>
               <span className="text-gray-500">Investment:</span>{" "}
-              <span className="font-medium text-teal-800">{current.investment.name}</span>
+              <span className="font-medium text-sky-700">{current.investment.name}</span>
             </p>
           ) : null}
           <p>

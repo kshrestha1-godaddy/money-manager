@@ -10,6 +10,7 @@ import {
   accountDisplay,
   formatScheduledPaymentWhenDate,
   getAcceptedRecurringHistoryFromItems,
+  isInvestmentContribution,
   isScheduledUnresolved,
   isScheduledWithinNextTwoDays,
   recurringDisplay,
@@ -166,9 +167,15 @@ export function ScheduledPaymentsRecurrenceSectionTable({
                     ) : null}
                   </td>
                   <td
-                    className={`min-w-0 ${TABLE_CELL_X} ${TABLE_CELL_Y} align-middle font-medium text-gray-900 ${rowTint}`}
+                    className={`min-w-0 ${TABLE_CELL_X} ${TABLE_CELL_Y} align-middle font-medium ${rowTint}`}
                   >
-                    <span className="block break-words leading-snug" title={item.title}>
+                    <span
+                      className={cn(
+                        "block break-words leading-snug",
+                        isInvestmentContribution(item) ? "text-sky-700" : "text-gray-900"
+                      )}
+                      title={item.title}
+                    >
                       {item.title}
                     </span>
                     <div className="mt-1.5">
@@ -368,9 +375,15 @@ function AcceptedHistoryTableRow({
         aria-hidden
       />
       <td
-        className={`min-w-0 ${TABLE_CELL_X} ${TABLE_CELL_Y} align-middle font-medium text-gray-800 ${rowTint}`}
+        className={`min-w-0 ${TABLE_CELL_X} ${TABLE_CELL_Y} align-middle font-medium ${rowTint}`}
       >
-        <span className="block break-words leading-snug pl-3" title={item.title}>
+        <span
+          className={cn(
+            "block break-words leading-snug pl-3",
+            isInvestmentContribution(item) ? "text-sky-700" : "text-gray-800"
+          )}
+          title={item.title}
+        >
           <span className="mr-1.5 text-emerald-600" aria-hidden>
             ↳
           </span>

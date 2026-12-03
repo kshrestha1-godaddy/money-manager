@@ -15,6 +15,7 @@ import {
   accountDisplay,
   formatScheduledPaymentWhenDate,
   getAcceptedRecurringHistoryFromItems,
+  isInvestmentContribution,
   isScheduledUnresolved,
   parseDatetimeLocalInTimezone,
   postponeFromOriginalScheduledDate,
@@ -184,7 +185,9 @@ export function ScheduledPaymentViewModal({
           <div className="min-w-0">
             <h2
               id="scheduled-payment-view-title"
-              className="text-xl font-semibold text-gray-900"
+              className={`text-xl font-semibold ${
+                isInvestmentContribution(item) ? "text-sky-700" : "text-gray-900"
+              }`}
             >
               {item.title}
             </h2>
